@@ -1,575 +1,465 @@
 "use strict";
 
-document.addEventListener("DOMContentLoaded", () => {
-  const get = (id) => document.getElementById(id);
+const get = (id) => document.getElementById(id);
 
-  const form = get("emailForm");
-  const resultsSection = get("results");
+let latestReport = null;
 
-  const senderInput = get("sender");
-  const replyToInput = get("replyTo");
-  const subjectInput = get("subject");
-  const urlsInput = get("urls");
-  const authInput = get("authResults");
-  const bodyInput = get("bodyText");
+const suspiciousPhrases = [
+    "verify your account",
+    "account suspended",
+    "account has been suspended",
+    "unusual activity",
+    "immediate action",
+    "act immediately",
+    "urgent action required",
+    "your account will be closed",
+    "confirm your password",
+    "reset your password",
+    "click here immediately",
+    "payment failed",
+    "your account is locked",
+    "limited time",
+    "you have won",
+    "claim your prize",
+    "send your password"
+];
 
-  const sampleBtn = get("sampleBtn");
-  const clearBtn = get("clearBtn");
-  const analyzeBtn = get("analyzeBtn");
-  const downloadBtn = get("downloadBtn");
+const sensitivePhrases = [
+    "password",
+    "credit card",
+    "bank account",
+    "social security",
+    "one-time password",
+    "otp",
+    "login credentials",
+    "bank details"
+];
 
-  let latestReport = null;
-
-  const shorteners = [
+const shorteners = [
     "bit.ly",
     "tinyurl.com",
     "t.co",
     "is.gd",
-    "buff.ly",
     "cutt.ly",
-    "rebrand.ly",
+    "rb.gy",
     "shorturl.at",
-    "rb.gy"
-  ];
+    "ow.ly"
+];
 
-  const urgentPhrases = [
-    "urgent action required",
-    "act immediately",
-    "immediate action",
-    "account will be suspended",
-    "account suspended",
-    "account has been locked",
-    "verify your account",
-    "verify immediately",
-    "unusual activity",
-    "limited time",
-    "expires today",
-    "final warning",
-    "within 24 hours",
-    "your account will be closed"
-  ];
-
-  const sensitivePhrases = [
-    "send your password",
-    "confirm your password",
-    "enter your password",
-    "share your password",
-    "credit card number",
-    "bank account details",
-    "send your banking details",
-    "social security number",
-    "one time password",
-    "one-time password",
-    "verification code",
-    "gift card",
-    "wire transfer",
-    "payment details"
-  ];
-
-  function getDomain(email) {
-    const value = String(email).trim();
-    const match = value.match(/^[^@\s]+@([^@\s]+\.[^@\s]+)$/);
-
-    return match ? match[1].toLowerCase() : "";
-  }
-
-  function addFinding(findings, title, description, points, severity = "warning") {
+function addFinding(findings, message, points) {
     findings.push({
-      title,
-      description,
-      points,
-      severity
-    });
-  }
-
-  function extractUrls(text) {
-    const matches = String(text).match(/https?:\/\/[^\s<>"')\]]+/gi) || [];
-
-    return matches.map(url => url.replace(/[.,!?;:]+$/, ""));
-  }
-
-  function analyzeUrl(urlText, findings) {
-    const candidates = String(urlText)
-      .split(/\s+/)
-      .filter(Boolean);
-
-    const urls = [...new Set(candidates)];
-
-    urls.forEach(rawUrl => {
-      let parsed;
-
-      try {
-        const candidate = /^https?:\/\//i.test(rawUrl)
-          ? rawUrl
-          : `https://${rawUrl}`;
-
-        parsed = new URL(candidate);
-      } catch {
-        addFinding(
-          findings,
-          "Unrecognized link format",
-          `The link "${rawUrl}" could not be parsed as a normal web address.`,
-          2,
-          "neutral"
-        );
-
-        return;
-      }
-
-      if (!["http:", "https:"].includes(parsed.protocol)) {
-        return;
-      }
-
-      const hostname = parsed.hostname.toLowerCase();
-
-      if (parsed.protocol === "http:") {
-        addFinding(
-          findings,
-          "Insecure HTTP link",
-          `${rawUrl} uses HTTP instead of HTTPS. The connection is not encrypted.`,
-          8
-        );
-      }
-
-      if (shorteners.includes(hostname)) {
-        addFinding(
-          findings,
-          "Shortened URL detected",
-          `${rawUrl} uses a URL-shortening service, which hides its final destination.`,
-          12
-        );
-      }
-
-      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) {
-        addFinding(
-          findings,
-          "IP address used as a link",
-          `${rawUrl} uses an IP address instead of a recognizable domain name.`,
-          15
-        );
-      }
-
-      if (hostname.startsWith("xn--") || hostname.includes(".xn--")) {
-        addFinding(
-          findings,
-          "Internationalized domain detected",
-          `${rawUrl} contains a punycode domain. Check carefully for lookalike characters.`,
-          12
-        );
-      }
-
-      if (parsed.username || parsed.password) {
-        addFinding(
-          findings,
-          "Unusual URL credentials",
-          `${rawUrl} contains user information before the hostname, which can disguise a destination.`,
-          15
-        );
-      }
-    });
-  }
-
-  function checkPhrases(text, phrases, title, description, points, findings) {
-    const lowerText = String(text).toLowerCase();
-
-    const matches = phrases.filter(phrase => lowerText.includes(phrase));
-
-    if (matches.length > 0) {
-      const shown = matches
-        .slice(0, 4)
-        .map(item => `"${item}"`)
-        .join(", ");
-
-      addFinding(
-        findings,
-        title,
-        `${description}. Detected wording: ${shown}.`,
+        message,
         points
-      );
+    });
+}
+
+function extractDomain(email) {
+    const value = email.trim().toLowerCase();
+    const match = value.match(/^[^@\s]+@([^@\s]+)$/);
+
+    return match ? match[1] : null;
+}
+
+function analyzeUrl(rawUrl, findings) {
+    let url;
+
+    try {
+        const cleaned = rawUrl.trim();
+
+        if (!cleaned) {
+            return;
+        }
+
+        url = new URL(
+            /^[a-z][a-z0-9+.-]*:\/\//i.test(cleaned)
+                ? cleaned
+                : `https://${cleaned}`
+        );
+    } catch {
+        addFinding(
+            findings,
+            `A link could not be parsed: ${rawUrl}`,
+            8
+        );
+        return;
     }
-  }
 
-  function analyzeAuthentication(header, findings) {
-    const text = String(header).toLowerCase();
+    const hostname = url.hostname.toLowerCase();
 
-    const checks = [
-      {
-        name: "SPF",
-        regex: /\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b/
-      },
-      {
-        name: "DKIM",
-        regex: /\bdkim=(pass|fail|neutral|none|temperror|permerror)\b/
-      },
-      {
-        name: "DMARC",
-        regex: /\bdmarc=(pass|fail|bestguesspass|none|temperror|permerror)\b/
-      }
-    ];
-
-    const results = checks.map(check => {
-      const match = text.match(check.regex);
-
-      return {
-        name: check.name,
-        status: match ? match[1] : "not provided"
-      };
-    });
-
-    results.forEach(result => {
-      if (result.status === "fail") {
+    if (url.protocol === "http:") {
         addFinding(
-          findings,
-          `${result.name} authentication failed`,
-          `The supplied Authentication-Results header reports ${result.name} as failed.`,
-          result.name === "DMARC" ? 20 : 15
+            `The link uses HTTP instead of HTTPS: ${hostname}`,
+            8
         );
-      }
+    }
 
-      if (result.status === "softfail") {
+    if (shorteners.includes(hostname)) {
         addFinding(
-          findings,
-          "SPF softfail detected",
-          "The supplied header reports an SPF softfail. This is a warning, not proof of phishing.",
-          8
+            `A URL shortening service was detected: ${hostname}. Its final destination is hidden.`,
+            10
         );
-      }
+    }
+
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) {
+        addFinding(
+            `The link uses an IP address instead of a normal domain: ${hostname}`,
+            15
+        );
+    }
+
+    if (hostname.includes("xn--")) {
+        addFinding(
+            `The domain contains punycode, which can be used in lookalike domains: ${hostname}`,
+            15
+        );
+    }
+
+    if (url.username || url.password) {
+        addFinding(
+            `The URL contains username/password information before the host: ${hostname}`,
+            15
+        );
+    }
+
+    if (hostname.split(".").length > 5) {
+        addFinding(
+            `The link uses an unusually long subdomain structure: ${hostname}`,
+            5
+        );
+    }
+}
+
+function analyzeAuthentication(authText, findings) {
+    if (!authText.trim()) {
+        return;
+    }
+
+    const checks = ["spf", "dkim", "dmarc"];
+
+    checks.forEach((check) => {
+        const expression = new RegExp(
+            `\\b${check}\\s*=\\s*(pass|fail|softfail|neutral|none|temperror|permerror)`,
+            "gi"
+        );
+
+        const matches = [...authText.matchAll(expression)];
+
+        if (!matches.length) {
+            return;
+        }
+
+        const results = matches.map((match) => match[1].toLowerCase());
+
+        if (results.includes("fail")) {
+            addFinding(
+                `${check.toUpperCase()} authentication failure was reported in the supplied header.`,
+                15
+            );
+        } else if (results.includes("softfail")) {
+            addFinding(
+                `${check.toUpperCase()} returned softfail in the supplied header.`,
+                8
+            );
+        } else if (results.includes("pass")) {
+            findings.push({
+                message: `${check.toUpperCase()} reported pass in the supplied header.`,
+                points: 0,
+                safe: true
+            });
+        } else {
+            addFinding(
+                `${check.toUpperCase()} did not report a clear pass in the supplied header.`,
+                4
+            );
+        }
     });
+}
 
-    return results;
-  }
-
-  function calculateRisk(findings) {
-    const total = findings.reduce(
-      (sum, finding) => sum + finding.points,
-      0
-    );
-
-    return Math.min(100, total);
-  }
-
-  function getRiskLevel(score) {
+function getRiskLevel(score) {
     if (score >= 60) {
-      return {
-        title: "High risk",
-        description: "Several warning signs were detected. Treat this email as suspicious and verify it independently.",
-        color: "var(--red)"
-      };
+        return {
+            title: "Potentially dangerous",
+            badge: "DANGEROUS",
+            description:
+                "Multiple phishing indicators were detected. Avoid clicking links or providing personal information. Verify the message independently.",
+            color: "var(--red)"
+        };
     }
 
     if (score >= 25) {
-      return {
-        title: "Medium risk",
-        description: "Some warning signs were detected. Be cautious and verify the sender and any requests.",
-        color: "var(--yellow)"
-      };
+        return {
+            title: "Suspicious email",
+            badge: "CAUTION",
+            description:
+                "Some warning signs were detected. Be careful and verify the sender before taking action.",
+            color: "var(--yellow)"
+        };
     }
 
     return {
-      title: "Low detected risk",
-      description: "Few warning signs were detected. This does not prove that the email is safe.",
-      color: "var(--green)"
+        title: "No obvious danger detected",
+        badge: "LOW RISK",
+        description:
+            "Few warning signs were detected. This does not prove the email is legitimate or safe.",
+        color: "var(--green)"
     };
-  }
+}
 
-  function renderFindings(findings) {
-    const container = get("findingsList");
-    container.replaceChildren();
-
-    if (findings.length === 0) {
-      const item = document.createElement("div");
-      item.className = "finding neutral";
-
-      const icon = document.createElement("span");
-      icon.className = "finding-icon";
-      icon.textContent = "i";
-
-      const content = document.createElement("div");
-
-      const title = document.createElement("strong");
-      title.textContent = "No obvious warning signs detected";
-
-      const description = document.createElement("p");
-      description.textContent =
-        "The available checks did not identify any included warning indicators. This does not prove that the email is legitimate.";
-
-      content.append(title, description);
-      item.append(icon, content);
-      container.append(item);
-
-      return;
-    }
-
-    findings.forEach(finding => {
-      const item = document.createElement("div");
-
-      item.className = finding.severity === "neutral"
-        ? "finding neutral"
-        : "finding";
-
-      const icon = document.createElement("span");
-      icon.className = "finding-icon";
-      icon.textContent = finding.severity === "neutral" ? "i" : "!";
-
-      const content = document.createElement("div");
-
-      const title = document.createElement("strong");
-      title.textContent = finding.title;
-
-      const description = document.createElement("p");
-      description.textContent = finding.description;
-
-      content.append(title, description);
-      item.append(icon, content);
-      container.append(item);
-    });
-  }
-
-  function renderAuthentication(authResults) {
-    const container = get("authList");
-    container.replaceChildren();
-
-    authResults.forEach(result => {
-      const item = document.createElement("div");
-      item.className = "auth-item";
-
-      const content = document.createElement("div");
-
-      const title = document.createElement("strong");
-      title.textContent = result.name;
-
-      const description = document.createElement("p");
-
-      if (result.status === "not provided") {
-        description.textContent =
-          "No result was found in the supplied header.";
-      } else {
-        description.textContent =
-          `Reported result: ${result.status.toUpperCase()}.`;
-      }
-
-      content.append(title, description);
-
-      const status = document.createElement("span");
-      status.className = "auth-status";
-
-      if (result.status === "pass") {
-        status.classList.add("pass");
-        status.textContent = "PASS";
-      } else if (
-        result.status === "fail" ||
-        result.status === "softfail"
-      ) {
-        status.classList.add("fail");
-        status.textContent = result.status.toUpperCase();
-      } else {
-        status.textContent = result.status === "not provided"
-          ? "UNKNOWN"
-          : result.status.toUpperCase();
-      }
-
-      item.append(content, status);
-      container.append(item);
-    });
-  }
-
-  function analyzeEmail() {
-    const sender = senderInput.value.trim();
-    const replyTo = replyToInput.value.trim();
-    const subject = subjectInput.value.trim();
-    const urls = urlsInput.value.trim();
-    const authHeader = authInput.value.trim();
-    const body = bodyInput.value.trim();
-
-    if (!sender && !replyTo && !subject && !urls && !authHeader && !body) {
-      alert("Please enter some email information before analyzing.");
-      return;
-    }
+function analyzeEmail() {
+    const sender = get("sender").value.trim();
+    const replyTo = get("replyTo").value.trim();
+    const subject = get("subject").value.trim();
+    const urlsText = get("urls").value.trim();
+    const authResults = get("authResults").value;
+    const emailBody = get("emailBody").value;
 
     const findings = [];
 
-    if (sender && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender)) {
-      addFinding(
-        findings,
-        "Unusual sender address",
-        "The From field does not look like a standard email address. Check the original email headers.",
-        8
-      );
+    if (!sender && !subject && !urlsText && !emailBody.trim()) {
+        alert("Please enter some email information before analyzing.");
+        return;
     }
 
-    const senderDomain = getDomain(sender);
-    const replyDomain = getDomain(replyTo);
+    // Sender and Reply-To comparison.
+    const senderDomain = extractDomain(sender);
+    const replyDomain = extractDomain(replyTo);
 
-    if (senderDomain && replyDomain && senderDomain !== replyDomain) {
-      addFinding(
-        findings,
-        "Sender and Reply-To domains differ",
-        `The sender uses ${senderDomain}, but replies go to ${replyDomain}. Verify this difference.`,
-        20
-      );
+    if (sender && !senderDomain) {
+        addFinding(
+            findings,
+            "The sender email address does not appear to be valid.",
+            8
+        );
     }
 
-    checkPhrases(
-      subject,
-      urgentPhrases,
-      "Urgent language in subject",
-      "The subject contains wording that may pressure the recipient",
-      10,
-      findings
+    if (replyTo && !replyDomain) {
+        addFinding(
+            findings,
+            "The Reply-To address does not appear to be valid.",
+            8
+        );
+    }
+
+    if (
+        senderDomain &&
+        replyDomain &&
+        senderDomain !== replyDomain
+    ) {
+        addFinding(
+            findings,
+            `Sender and Reply-To use different domains: ${senderDomain} and ${replyDomain}.`,
+            20
+        );
+    }
+
+    // Subject and email body.
+    const combinedText = `${subject}\n${emailBody}`.toLowerCase();
+
+    suspiciousPhrases.forEach((phrase) => {
+        if (combinedText.includes(phrase)) {
+            addFinding(
+                `Potentially manipulative or urgent wording detected: "${phrase}".`,
+                7
+            );
+        }
+    });
+
+    sensitivePhrases.forEach((phrase) => {
+        if (combinedText.includes(phrase)) {
+            addFinding(
+                `The email mentions sensitive information: "${phrase}".`,
+                5
+            );
+        }
+    });
+
+    // URL checks.
+    const urls = urlsText
+        .split(/\s+/)
+        .map((url) => url.trim())
+        .filter(Boolean);
+
+    urls.forEach((url) => analyzeUrl(url, findings));
+
+    // Authentication checks.
+    analyzeAuthentication(authResults, findings);
+
+    if (!sender) {
+        addFinding(
+            findings,
+            "No sender address was supplied, so sender identity could not be assessed.",
+            3
+        );
+    }
+
+    if (!urls.length) {
+        findings.push({
+            message: "No links were supplied for URL inspection.",
+            points: 0,
+            safe: true
+        });
+    }
+
+    if (!authResults.trim()) {
+        findings.push({
+            message: "No authentication results were supplied. SPF, DKIM and DMARC could not be assessed.",
+            points: 0,
+            safe: true
+        });
+    }
+
+    const score = Math.min(
+        100,
+        findings.reduce((total, finding) => total + finding.points, 0)
     );
 
-    checkPhrases(
-      body,
-      urgentPhrases,
-      "Urgent or threatening language",
-      "The message contains wording that may pressure the recipient",
-      10,
-      findings
-    );
-
-    checkPhrases(
-      body,
-      sensitivePhrases,
-      "Sensitive information or payment request",
-      "The message contains wording related to passwords, financial information, verification codes or payments",
-      18,
-      findings
-    );
-
-    const bodyUrls = extractUrls(body);
-    const suppliedUrls = urls.split(/\s+/).filter(Boolean);
-    const allUrls = [...new Set([...suppliedUrls, ...bodyUrls])];
-
-    analyzeUrl(allUrls.join("\n"), findings);
-
-    const authResults = analyzeAuthentication(authHeader, findings);
-
-    const score = calculateRisk(findings);
     const risk = getRiskLevel(score);
 
-    get("scoreNumber").textContent = String(score);
-    get("riskTitle").textContent = risk.title;
-    get("riskDescription").textContent = risk.description;
-
-    get("scoreCircle").style.borderColor = risk.color;
-    get("scoreCircle").style.color = risk.color;
-
-    get("findingCount").textContent =
-      `${findings.length} indicator(s) found. Indicators are reasons to investigate, not proof of malicious intent.`;
-
-    renderFindings(findings);
-    renderAuthentication(authResults);
-
     latestReport = {
-      date: new Date().toLocaleString(),
-      sender: sender || "Not provided",
-      replyTo: replyTo || "Not provided",
-      subject: subject || "Not provided",
-      score,
-      risk: risk.title,
-      findings,
-      authentication: authResults
+        date: new Date().toLocaleString(),
+        sender,
+        replyTo,
+        subject,
+        score,
+        verdict: risk.badge,
+        findings
     };
 
-    // Show results without resetting or clearing the form.
-    resultsSection.hidden = false;
+    displayResults(score, risk, findings);
+}
 
-    resultsSection.scrollIntoView({
-      behavior: "smooth",
-      block: "start"
+function displayResults(score, risk, findings) {
+    const results = get("results");
+    const verdictBadge = get("verdictBadge");
+    const findingsList = get("findingsList");
+
+    get("riskTitle").textContent = risk.title;
+
+    verdictBadge.textContent = risk.badge;
+    verdictBadge.style.color = risk.color;
+    verdictBadge.style.borderColor = risk.color;
+
+    get("riskDescription").textContent = risk.description;
+    get("riskScore").textContent = `${score}/100`;
+
+    const fill = get("riskFill");
+    fill.style.width = `${score}%`;
+    fill.style.background = risk.color;
+
+    findingsList.replaceChildren();
+
+    findings.forEach((finding) => {
+        const item = document.createElement("li");
+
+        item.textContent = finding.message;
+
+        if (finding.safe) {
+            item.classList.add("safe-finding");
+        }
+
+        findingsList.appendChild(item);
     });
-  }
 
-  // Prevent the browser's default form submission and page refresh.
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    event.stopPropagation();
-    analyzeEmail();
-  });
+    results.hidden = false;
 
-  // Load a demonstration email.
-  sampleBtn.addEventListener("click", () => {
-    senderInput.value = "security@example-company.com";
-    replyToInput.value = "account.verify@example-mail.net";
-    subjectInput.value = "URGENT: Your account will be suspended";
-    urlsInput.value = "http://bit.ly/example-login";
-    authInput.value = "spf=fail; dkim=fail; dmarc=fail";
+    results.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+}
 
-    bodyInput.value =
-      "Dear customer,\n\n" +
-      "Urgent action required! Your account will be suspended within 24 hours.\n\n" +
-      "Verify your account immediately and confirm your password and verification code.\n\n" +
-      "Click the link above to avoid account closure.\n\n" +
-      "Thank you,\nSecurity Team";
+function loadSample() {
+    get("sender").value = "security@company-example.com";
+    get("replyTo").value = "support@unknown-example.net";
 
-    resultsSection.hidden = true;
+    get("subject").value = "URGENT: Verify your account immediately";
+
+    get("urls").value =
+        "http://192.0.2.10/login\nhttps://bit.ly/example";
+
+    get("authResults").value =
+        "spf=fail; dkim=fail; dmarc=fail";
+
+    get("emailBody").value =
+        "Dear Customer,\n\n" +
+        "Your account has been suspended due to unusual activity.\n" +
+        "Please verify your account immediately and confirm your password.\n" +
+        "Your account will be closed if you do not act immediately.\n\n" +
+        "Click the link above to continue.\n\n" +
+        "Thank you.";
+
+    get("results").hidden = true;
+}
+
+function clearFields() {
+    get("emailForm").reset();
+
+    get("results").hidden = true;
+
+    get("findingsList").replaceChildren();
+
+    get("riskTitle").textContent = "Waiting for analysis";
+    get("verdictBadge").textContent = "WAITING";
+    get("riskDescription").textContent = "";
+    get("riskScore").textContent = "0/100";
+    get("riskFill").style.width = "0%";
+
     latestReport = null;
-  });
+}
 
-  // Only this button clears the fields.
-  clearBtn.addEventListener("click", () => {
-    form.reset();
-    resultsSection.hidden = true;
-    latestReport = null;
-  });
-
-  // Download the latest report.
-  downloadBtn.addEventListener("click", () => {
+function downloadReport() {
     if (!latestReport) {
-      alert("Analyze an email first.");
-      return;
+        alert("Analyze an email before downloading a report.");
+        return;
     }
 
-    const reportLines = [
-      "PHISHGUARD ANALYSIS REPORT",
-      "==========================",
-      `Date: ${latestReport.date}`,
-      "",
-      `From: ${latestReport.sender}`,
-      `Reply-To: ${latestReport.replyTo}`,
-      `Subject: ${latestReport.subject}`,
-      "",
-      `Risk score: ${latestReport.score}/100`,
-      `Risk level: ${latestReport.risk}`,
-      "",
-      "DETECTED INDICATORS",
-      "-------------------",
-      ...(
-        latestReport.findings.length
-          ? latestReport.findings.map((finding, index) =>
-              `${index + 1}. ${finding.title}\n   ${finding.description}`
-            )
-          : ["No obvious warning signs detected by the available checks."]
-      ),
-      "",
-      "AUTHENTICATION RESULTS",
-      "----------------------",
-      ...latestReport.authentication.map(result =>
-        `${result.name}: ${result.status}`
-      ),
-      "",
-      "DISCLAIMER",
-      "This is a browser-based heuristic analyzer.",
-      "It does not guarantee that an email is safe or malicious."
-    ];
-
-    const report = reportLines.join("\n");
+    const reportText = [
+        "PHISHGUARD ANALYSIS REPORT",
+        "==========================",
+        `Date: ${latestReport.date}`,
+        `Sender: ${latestReport.sender || "Not supplied"}`,
+        `Reply-To: ${latestReport.replyTo || "Not supplied"}`,
+        `Subject: ${latestReport.subject || "Not supplied"}`,
+        `Risk Score: ${latestReport.score}/100`,
+        `Verdict: ${latestReport.verdict}`,
+        "",
+        "DETECTED INDICATORS",
+        "-------------------",
+        ...latestReport.findings.map(
+            (finding) => `- ${finding.message} (+${finding.points} points)`
+        ),
+        "",
+        "DISCLAIMER",
+        "This report is generated using heuristic checks.",
+        "It does not guarantee that an email is safe or malicious."
+    ].join("\n");
 
     const blob = new Blob(
-      [report],
-      { type: "text/plain;charset=utf-8" }
+        [reportText],
+        { type: "text/plain;charset=utf-8" }
     );
 
-    const downloadUrl = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
 
-    link.href = downloadUrl;
-    link.download = "phishguard-report.txt";
+    link.href = url;
+    link.download = "PhishGuard-Report.txt";
 
     document.body.appendChild(link);
     link.click();
     link.remove();
 
-    URL.revokeObjectURL(downloadUrl);
-  });
+    URL.revokeObjectURL(url);
+}
+
+// Prevent the browser from refreshing or submitting the form.
+get("emailForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    analyzeEmail();
 });
+
+get("sampleButton").addEventListener("click", loadSample);
+get("clearButton").addEventListener("click", clearFields);
+get("downloadButton").addEventListener("click", downloadReport);
