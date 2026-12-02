@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090d18">
+  <meta name="description" content="PhishGuard - Analyze suspicious emails and identify potential phishing indicators.">
+  <title>PhishGuard | Email Security Analyzer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="analyzer.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#">
+      <span class="brand-icon">P</span>
+      <span>Phish<span class="brand-highlight">Guard</span></span>
+    </a>
+    <span class="status"><span class="status-dot"></span> Browser-based analyzer</span>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow">EMAIL SECURITY TOOL</div>
+      <h1>Don't trust the email.<br><span>Analyze it.</span></h1>
+      <p>Check suspicious emails for common phishing warning signs before you interact with them.</p>
+    </section>
+
+    <section class="notice">
+      <span class="notice-icon">ⓘ</span>
+      <p><strong>Privacy first:</strong> Your email information is analyzed in your browser. This tool does not upload your email to a server.</p>
+    </section>
+
+    <section class="analyzer-card">
+      <div class="section-heading">
+        <div>
+          <span class="step-label">EMAIL ANALYSIS</span>
+          <h2>Inspect an email</h2>
+        </div>
+        <button type="button" class="sample-button" id="sampleBtn">Load sample email</button>
+      </div>
+
+      <form id="emailForm">
+        <div class="field-grid">
+          <div class="field">
+            <label for="sender">From address</label>
+            <input id="sender" type="text" placeholder="example@company.com">
+          </div>
+
+          <div class="field">
+            <label for="replyTo">Reply-To address</label>
+            <input id="replyTo" type="text" placeholder="Optional">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="subject">Email subject</label>
+          <input id="subject" type="text" placeholder="e.g. Urgent: Your account will be suspended">
+        </div>
+
+        <div class="field">
+          <label for="urls">Links found in the email</label>
+          <textarea id="urls" rows="3" placeholder="Paste URLs here, one per line. Example: https://example.com/login"></textarea>
+          <span class="field-help">Only paste links as text. Don't open suspicious links to test them.</span>
+        </div>
+
+        <div class="field">
+          <label for="authResults">Authentication-Results header</label>
+          <textarea id="authResults" rows="3" placeholder="Optional: paste the Authentication-Results header here"></textarea>
+          <span class="field-help">This can contain SPF, DKIM and DMARC results. Leave blank if unavailable.</span>
+        </div>
+
+        <div class="field">
+          <label for="bodyText">Email message</label>
+          <textarea id="bodyText" rows="7" placeholder="Paste the email message here..."></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button class="analyze-button" type="submit">
+            <span>Analyze email</span>
+            <span aria-hidden="true">→</span>
+          </button>
+          <button class="clear-button" type="button" id="clearBtn">Clear fields</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="results-section" id="results" hidden aria-live="polite">
+      <div class="results-heading">
+        <div>
+          <span class="step-label">ANALYSIS REPORT</span>
+          <h2>Scan results</h2>
+        </div>
+        <button class="download-button" type="button" id="downloadBtn">↓ Download report</button>
+      </div>
+
+      <div class="score-card" id="scoreCard">
+        <div class="score-circle" id="scoreCircle">
+          <span id="scoreNumber">0</span>
+          <small>/ 100</small>
+        </div>
+        <div class="score-info">
+          <span class="step-label">RISK ASSESSMENT</span>
+          <h3 id="riskTitle">Analysis complete</h3>
+          <p id="riskDescription"></p>
+        </div>
+      </div>
+
+      <div class="result-summary">
+        <h3>What we found</h3>
+        <p id="findingCount"></p>
+        <div id="findingsList" class="findings-list"></div>
+      </div>
+
+      <div class="result-summary">
+        <h3>Authentication checks</h3>
+        <div id="authList" class="auth-list"></div>
+      </div>
+
+      <p class="disclaimer">
+        This is a heuristic educational analyzer, not a guarantee that an email is safe or malicious.
+        A low score does not prove an email is legitimate. Always verify unexpected requests through
+        an official website or a trusted contact method.
+      </p>
+    </section>
+
+    <section class="how-section">
+      <span class="step-label">HOW IT WORKS</span>
+      <h2>Three simple steps</h2>
+      <div class="how-grid">
+        <article class="how-card">
+          <span class="how-number">01</span>
+          <h3>Paste</h3>
+          <p>Enter the sender, subject, links, headers and email content.</p>
+        </article>
+        <article class="how-card">
+          <span class="how-number">02</span>
+          <h3>Analyze</h3>
+          <p>PhishGuard checks for common phishing indicators.</p>
+        </article>
+        <article class="how-card">
+          <span class="how-number">03</span>
+          <h3>Review</h3>
+          <p>Read the risk score and investigate any warning signs.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>PhishGuard</span>
+    <span>Educational email security project</span>
+  </footer>
+</body>
+</html>
