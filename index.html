@@ -4,30 +4,34 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#090d18">
-  <meta name="description" content="PhishGuard - Analyze suspicious emails and identify potential phishing indicators.">
+  <meta name="description" content="PhishGuard - Analyze suspicious emails for phishing warning signs.">
   <title>PhishGuard | Email Security Analyzer</title>
   <link rel="stylesheet" href="style.css">
   <script src="analyzer.js" defer></script>
 </head>
+
 <body>
   <header class="topbar">
     <a class="brand" href="#">
       <span class="brand-icon">P</span>
       <span>Phish<span class="brand-highlight">Guard</span></span>
     </a>
-    <span class="status"><span class="status-dot"></span> Browser-based analyzer</span>
+    <span class="status">
+      <span class="status-dot"></span>
+      Browser-based analyzer
+    </span>
   </header>
 
   <main class="container">
     <section class="hero">
       <div class="eyebrow">EMAIL SECURITY TOOL</div>
       <h1>Don't trust the email.<br><span>Analyze it.</span></h1>
-      <p>Check suspicious emails for common phishing warning signs before you interact with them.</p>
+      <p>Check suspicious emails for common phishing warning signs before interacting with them.</p>
     </section>
 
     <section class="notice">
       <span class="notice-icon">ⓘ</span>
-      <p><strong>Privacy first:</strong> Your email information is analyzed in your browser. This tool does not upload your email to a server.</p>
+      <p><strong>Privacy first:</strong> Your email information is analyzed in your browser. This website does not upload it to a server.</p>
     </section>
 
     <section class="analyzer-card">
@@ -36,10 +40,12 @@
           <span class="step-label">EMAIL ANALYSIS</span>
           <h2>Inspect an email</h2>
         </div>
-        <button type="button" class="sample-button" id="sampleBtn">Load sample email</button>
+        <button type="button" class="sample-button" id="sampleBtn">
+          Load sample email
+        </button>
       </div>
 
-      <form id="emailForm">
+      <form id="emailForm" onsubmit="return false;">
         <div class="field-grid">
           <div class="field">
             <label for="sender">From address</label>
@@ -59,14 +65,14 @@
 
         <div class="field">
           <label for="urls">Links found in the email</label>
-          <textarea id="urls" rows="3" placeholder="Paste URLs here, one per line. Example: https://example.com/login"></textarea>
-          <span class="field-help">Only paste links as text. Don't open suspicious links to test them.</span>
+          <textarea id="urls" rows="3" placeholder="Paste URLs here, one per line."></textarea>
+          <span class="field-help">Paste links as text. Do not open suspicious links to test them.</span>
         </div>
 
         <div class="field">
           <label for="authResults">Authentication-Results header</label>
-          <textarea id="authResults" rows="3" placeholder="Optional: paste the Authentication-Results header here"></textarea>
-          <span class="field-help">This can contain SPF, DKIM and DMARC results. Leave blank if unavailable.</span>
+          <textarea id="authResults" rows="3" placeholder="Optional: paste the Authentication-Results header here."></textarea>
+          <span class="field-help">Can contain SPF, DKIM and DMARC results.</span>
         </div>
 
         <div class="field">
@@ -75,11 +81,13 @@
         </div>
 
         <div class="form-actions">
-          <button class="analyze-button" type="submit">
+          <button class="analyze-button" id="analyzeBtn" type="submit">
             <span>Analyze email</span>
             <span aria-hidden="true">→</span>
           </button>
-          <button class="clear-button" type="button" id="clearBtn">Clear fields</button>
+          <button class="clear-button" type="button" id="clearBtn">
+            Clear fields
+          </button>
         </div>
       </form>
     </section>
@@ -90,14 +98,17 @@
           <span class="step-label">ANALYSIS REPORT</span>
           <h2>Scan results</h2>
         </div>
-        <button class="download-button" type="button" id="downloadBtn">↓ Download report</button>
+        <button class="download-button" type="button" id="downloadBtn">
+          ↓ Download report
+        </button>
       </div>
 
-      <div class="score-card" id="scoreCard">
+      <div class="score-card">
         <div class="score-circle" id="scoreCircle">
           <span id="scoreNumber">0</span>
           <small>/ 100</small>
         </div>
+
         <div class="score-info">
           <span class="step-label">RISK ASSESSMENT</span>
           <h3 id="riskTitle">Analysis complete</h3>
@@ -117,30 +128,33 @@
       </div>
 
       <p class="disclaimer">
-        This is a heuristic educational analyzer, not a guarantee that an email is safe or malicious.
-        A low score does not prove an email is legitimate. Always verify unexpected requests through
-        an official website or a trusted contact method.
+        PhishGuard is an educational, rule-based analyzer. It cannot guarantee
+        that an email is safe or malicious. A low score does not prove that an
+        email is legitimate. Verify unexpected requests through official channels.
       </p>
     </section>
 
     <section class="how-section">
       <span class="step-label">HOW IT WORKS</span>
       <h2>Three simple steps</h2>
+
       <div class="how-grid">
         <article class="how-card">
           <span class="how-number">01</span>
           <h3>Paste</h3>
           <p>Enter the sender, subject, links, headers and email content.</p>
         </article>
+
         <article class="how-card">
           <span class="how-number">02</span>
           <h3>Analyze</h3>
           <p>PhishGuard checks for common phishing indicators.</p>
         </article>
+
         <article class="how-card">
           <span class="how-number">03</span>
           <h3>Review</h3>
-          <p>Read the risk score and investigate any warning signs.</p>
+          <p>Review the risk score and investigate warning signs.</p>
         </article>
       </div>
     </section>
